@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RiskFlow</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">RF</div>
+            <div>
+                <strong>RiskFlow</strong>
+                <span>Trading risk desk</span>
+            </div>
+        </div>
+
+        <nav class="nav-list" aria-label="Workspace">
+            <a href="#overview" class="nav-item active" data-section="overview">Overview</a>
+            <a href="#accounts" class="nav-item" data-section="accounts">Accounts</a>
+            <a href="#risk" class="nav-item" data-section="risk">Risk</a>
+            <a href="#trades" class="nav-item" data-section="trades">Trades</a>
+            <a href="#reports" class="nav-item" data-section="reports">Reports</a>
+            <a href="#market" class="nav-item" data-section="market">Market</a>
+            <a href="#import" class="nav-item" data-section="import">Import</a>
+        </nav>
+
+        <div class="sidebar-status">
+            <span class="status-dot"></span>
+            <div>
+                <strong id="connectionLabel">Local API</strong>
+                <span id="sessionLabel">Not signed in</span>
+            </div>
+        </div>
+    </aside>
+
+    <main class="workspace">
+        <section id="authView" class="auth-layout">
+            <div class="auth-intro">
+                <p class="eyebrow">RiskFlow Terminal</p>
+                <h1>Control risk before every trade.</h1>
+                <p class="intro-copy">
+                    A focused dashboard for accounts, open exposure, trade history, market rates, CSV imports, and monthly reports.
+                </p>
+                <div class="signal-grid">
+                    <div>
+                        <span>Risk check</span>
+                        <strong>Pre-trade</strong>
+                    </div>
+                    <div>
+                        <span>Reports</span>
+                        <strong>Async</strong>
+                    </div>
+                    <div>
+                        <span>Rates</span>
+                        <strong>Cached</strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="auth-panel">
+                <div class="tabs" role="tablist">
+                    <button class="tab active" type="button" data-auth-tab="login">Sign in</button>
+                    <button class="tab" type="button" data-auth-tab="register">Register</button>
+                </div>
+
+                <form id="loginForm" class="auth-form">
+                    <label>Email
+                        <input type="email" name="email" autocomplete="email" required>
+                    </label>
+                    <label>Password
+                        <input type="password" name="password" autocomplete="current-password" required minlength="6">
+                    </label>
+                    <button class="primary-action" type="submit">Sign in</button>
+                </form>
+
+                <form id="registerForm" class="auth-form hidden">
+                    <label>Email
+                        <input type="email" name="email" autocomplete="email" required>
+                    </label>
+                    <label>Password
+                        <input type="password" name="password" autocomplete="new-password" required minlength="6">
+                    </label>
+                    <button class="primary-action" type="submit">Create account</button>
+                </form>
+            </div>
+        </section>
+
+        <section id="dashboardView" class="dashboard hidden">
+            <header class="topbar">
+                <div>
+                    <p class="eyebrow">Live workspace</p>
+                    <h1>Risk command center</h1>
+                </div>
+                <div class="topbar-actions">
+                    <select id="accountSelect" aria-label="Active trading account"></select>
+                    <button id="refreshButton" class="ghost-button" type="button">Refresh</button>
+                    <button id="logoutButton" class="ghost-button danger" type="button">Logout</button>
+                </div>
+            </header>
+
+            <section class="section active" id="overviewSection">
+                <div class="metric-grid">
+                    <article class="metric-card">
+                        <span>Total balance</span>
+                        <strong id="metricBalance">0.00</strong>
+                        <small id="metricCurrency">No account</small>
+                    </article>
+                    <article class="metric-card">
+                        <span>Open trades</span>
+                        <strong id="metricOpenTrades">0</strong>
+                        <small>Current account</small>
+                    </article>
+                    <article class="metric-card">
+                        <span>Risk limit</span>
+                        <strong id="metricRiskLimit">0.00</strong>
+                        <small>Per trade</small>
+                    </article>
+                    <article class="metric-card">
+                        <span>Daily loss</span>
+                        <strong id="metricDailyLoss">0.00</strong>
+                        <small id="metricDailyLossLimit">Limit not set</small>
+                    </article>
+                </div>
+
+                <div class="content-grid">
+                    <article class="panel">
+                        <div class="panel-header">
+                            <div>
+                                <p class="eyebrow">Exposure</p>
+                                <h2>Risk check</h2>
+                            </div>
+                            <span id="riskBadge" class="badge neutral">Waiting</span>
+                        </div>
+                        <form id="riskCheckForm" class="inline-form">
+                            <label>Risk amount
+                                <input name="riskAmount" type="number" step="0.0001" min="0" value="100" required>
+                            </label>
+                            <button class="primary-action" type="submit">Run check</button>
+                        </form>
+                        <ul id="riskReasons" class="reason-list"></ul>
+                    </article>
+
+                    <article class="panel">
+                        <div class="panel-header">
+                            <div>
+                                <p class="eyebrow">Recent</p>
+                                <h2>Latest trades</h2>
+                            </div>
+                        </div>
+                        <div id="latestTrades" class="compact-list"></div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="section" id="accountsSection">
+                <div class="content-grid">
+                    <article class="panel">
+                        <div class="panel-header">
+                            <h2>Trading accounts</h2>
+                        </div>
+                        <div id="accountCards" class="account-grid"></div>
+                    </article>
+                    <article class="panel">
+                        <div class="panel-header">
+                            <h2>Create account</h2>
+                        </div>
+                        <form id="accountForm" class="stack-form">
+                            <label>Name
+                                <input name="name" placeholder="Main futures" required maxlength="100">
+                            </label>
+                            <label>Balance
+                                <input name="balance" type="number" step="0.0001" min="0" required>
+                            </label>
+                            <label>Currency
+                                <input name="currency" placeholder="USD" required maxlength="10">
+                            </label>
+                            <button class="primary-action" type="submit">Create account</button>
+                        </form>
+                    </article>
+                </div>
+            </section>
+
+            <section class="section" id="riskSection">
+                <div class="content-grid">
+                    <article class="panel">
+                        <div class="panel-header">
+                            <h2>Risk rules</h2>
+                        </div>
+                        <form id="riskRuleForm" class="stack-form">
+                            <label>Max risk percent
+                                <input name="maxRiskPercent" type="number" step="0.01" min="0.01" value="2" required>
+                            </label>
+                            <label>Max daily loss
+                                <input name="maxDailyLoss" type="number" step="0.0001" min="0" value="300" required>
+                            </label>
+                            <label>Max open trades
+                                <input name="maxOpenTrades" type="number" min="1" value="3" required>
+                            </label>
+                            <button class="primary-action" type="submit">Save rules</button>
+                        </form>
+                    </article>
+                    <article class="panel">
+                        <div class="panel-header">
+                            <h2>Rule snapshot</h2>
+                        </div>
+                        <div id="ruleSnapshot" class="rule-snapshot"></div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="section" id="tradesSection">
+                <div class="content-grid wide-left">
+                    <article class="panel">
+                        <div class="panel-header">
+                            <div>
+                                <p class="eyebrow">Ledger</p>
+                                <h2>Trades</h2>
+                            </div>
+                            <select id="statusFilter" aria-label="Trade status filter">
+                                <option value="">All statuses</option>
+                                <option value="OPEN">Open</option>
+                                <option value="CLOSED">Closed</option>
+                            </select>
+                        </div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                <tr>
+                                    <th>Symbol</th>
+                                    <th>Side</th>
+                                    <th>Status</th>
+                                    <th>Entry</th>
+                                    <th>Exit</th>
+                                    <th>Qty</th>
+                                    <th>P/L</th>
+                                    <th>Action</th>
+                                </tr>
+                                </thead>
+                                <tbody id="tradeRows"></tbody>
+                            </table>
+                        </div>
+                    </article>
+
+                    <article class="panel">
+                        <div class="panel-header">
+                            <h2>New trade</h2>
+                        </div>
+                        <form id="tradeForm" class="stack-form">
+                            <label>Symbol
+                                <input name="symbol" placeholder="BTCUSDT" required maxlength="20">
+                            </label>
+                            <div class="two-col">
+                                <label>Side
+                                    <select name="tradeType">
+                                        <option value="BUY">Buy</option>
+                                        <option value="SELL">Sell</option>
+                                    </select>
+                                </label>
+                                <label>Status
+                                    <select name="status" id="tradeStatusInput">
+                                        <option value="OPEN">Open</option>
+                                        <option value="CLOSED">Closed</option>
+                                    </select>
+                                </label>
+                            </div>
+                            <div class="two-col">
+                                <label>Entry
+                                    <input name="entryPrice" type="number" step="0.000001" min="0.000001" required>
+                                </label>
+                                <label>Exit
+                                    <input name="exitPrice" type="number" step="0.000001" min="0.000001">
+                                </label>
+                            </div>
+                            <div class="two-col">
+                                <label>Quantity
+                                    <input name="quantity" type="number" step="0.000001" min="0.000001" required>
+                                </label>
+                                <label>Risk
+                                    <input name="riskAmount" type="number" step="0.0001" min="0" required>
+                                </label>
+                            </div>
+                            <button class="primary-action" type="submit">Add trade</button>
+                        </form>
+                    </article>
+                </div>
+            </section>
+
+            <section class="section" id="reportsSection">
+                <div class="content-grid">
+                    <article class="panel">
+                        <div class="panel-header">
+                            <h2>Monthly report</h2>
+                        </div>
+                        <form id="reportForm" class="inline-form">
+                            <label>Period
+                                <input name="period" type="month" required>
+                            </label>
+                            <button class="primary-action" type="submit">Generate</button>
+                        </form>
+                    </article>
+                    <article class="panel">
+                        <div class="panel-header">
+                            <h2>Report history</h2>
+                        </div>
+                        <div id="reportList" class="compact-list"></div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="section" id="marketSection">
+                <div class="content-grid">
+                    <article class="panel">
+                        <div class="panel-header">
+                            <h2>Market rates</h2>
+                            <button id="marketRefreshButton" class="ghost-button" type="button">Refresh rates</button>
+                        </div>
+                        <div id="marketRates" class="market-grid"></div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="section" id="importSection">
+                <div class="content-grid">
+                    <article class="panel">
+                        <div class="panel-header">
+                            <h2>CSV trade import</h2>
+                        </div>
+                        <form id="importForm" class="stack-form">
+                            <label>CSV file
+                                <input name="file" type="file" accept=".csv,text/csv" required>
+                            </label>
+                            <button class="primary-action" type="submit">Import trades</button>
+                        </form>
+                        <div id="importResult" class="import-result"></div>
+                    </article>
+                </div>
+            </section>
+        </section>
+    </main>
+</div>
+
+<dialog id="closeTradeDialog" class="modal">
+    <form method="dialog" id="closeTradeForm" class="stack-form">
+        <h2>Close trade</h2>
+        <input type="hidden" name="tradeId">
+        <label>Exit price
+            <input name="exitPrice" type="number" step="0.000001" min="0.000001" required>
+        </label>
+        <div class="modal-actions">
+            <button class="ghost-button" value="cancel" type="button" id="cancelCloseTrade">Cancel</button>
+            <button class="primary-action" value="default" type="submit">Close trade</button>
+        </div>
+    </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>
