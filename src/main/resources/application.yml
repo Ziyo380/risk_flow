@@ -3,14 +3,14 @@ spring:
     name: riskflow-backend
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/riskflow_db
-    username: postgres
-    password: postgres
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/riskflow_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:}
 
   jpa:
     hibernate:
       ddl-auto: validate
-    show-sql: true
+    show-sql: ${JPA_SHOW_SQL:false}
     properties:
       hibernate:
         format_sql: true
@@ -23,8 +23,8 @@ server:
   port: 8080
 
 jwt:
-  secret: "HZAfCOwP/OkuB076G5nNxUgCTHKbFwGZCoBXddGBUn2ZYoilE4lGRwXE2pwysQfnZITo2TYmG3Ar1NVvDH01dA=="
-  expiration-ms: 86400000
+  secret: ${JWT_SECRET:}
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000}
 market:
   exchange-rate:
     base-url: https://open.er-api.com/v6

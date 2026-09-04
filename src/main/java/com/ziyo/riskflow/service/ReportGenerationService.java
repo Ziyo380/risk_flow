@@ -49,8 +49,8 @@ public class ReportGenerationService {
         } else {
 
             closedTrades=tradeRepository
-                    .findAllByAccountAndStatusAndClosedAtBetween(
-                            (TradingAccount) accounts,
+                    .findAllByAccountInAndStatusAndClosedAtBetween(
+                            accounts,
                             TradeStatus.CLOSED,
                             startOfMonth,
                             endOfMonth

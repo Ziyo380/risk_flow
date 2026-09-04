@@ -31,11 +31,14 @@ public class RiskService {
     private final TradingAccountRepository tradingAccountRepository;
     private final RiskRuleRepository riskRuleRepository;
     private final TradeRepository tradeRepository;
+    private final UserAccessService userAccessService;
 
     @Transactional(readOnly = true)
     public RiskCheckResponse checkRisk(RiskCheckRequest request) {
         TradingAccount account = tradingAccountRepository.findById(request.accountId())
                 .orElseThrow(() -> new IllegalArgumentException("Trading account not found"));
+
+        userAccessService.requireAccountOwner(account);
 
         RiskRule riskRule = riskRuleRepository.findByUser(account.getUser())
                 .orElseThrow(() -> new IllegalArgumentException(

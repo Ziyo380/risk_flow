@@ -7,7 +7,6 @@ import com.ziyo.riskflow.entity.User;
 import com.ziyo.riskflow.enums.ReportStatus;
 import com.ziyo.riskflow.enums.ReportType;
 import com.ziyo.riskflow.repository.ReportRepository;
-import com.ziyo.riskflow.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,14 +19,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ReportService {
     private final ReportRepository reportRepository;
-    private final UserRepository userRepository;
     private final ReportAsyncService reportAsyncService;
+    private final UserAccessService userAccessService;
 
     public ReportResponse createMonthlyReport(MonthlyReportRequest request){
         YearMonth period=YearMonth.parse(request.period());
 
-        User user=userRepository.findById(request.userId())
-                .orElseThrow(()-> new IllegalArgumentException("User not found"));
+        User user=userAccessService.requireCurrentUser(request.userId());
 
         Report report=Report.builder()
                 .user(user)
@@ -48,13 +46,13 @@ public class ReportService {
     public ReportResponse getReportById(Long reportId){
         Report report=reportRepository.findById(reportId)
                 .orElseThrow(()-> new IllegalArgumentException("Report not found"));
+        userAccessService.requireReportOwner(report);
         return toResponse(report);
     }
 
     @Transactional(readOnly = true)
     public List<ReportResponse> getReportsByUserId(Long userId){
-        User user=userRepository.findById(userId)
-                .orElseThrow(()-> new IllegalArgumentException("User not found"));
+        User user=userAccessService.requireCurrentUser(userId);
 
         return reportRepository.findAllByUserOrderByCreatedAtDesc(user)
                 .stream()

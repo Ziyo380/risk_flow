@@ -2,7 +2,6 @@ package com.ziyo.riskflow.controller;
 
 import com.ziyo.riskflow.dto.AccountCreateRequest;
 import com.ziyo.riskflow.dto.AccountResponse;
-import com.ziyo.riskflow.repository.TradingAccountRepository;
 import com.ziyo.riskflow.service.TradingAccountService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;

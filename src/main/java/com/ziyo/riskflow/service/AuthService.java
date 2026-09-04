@@ -25,6 +25,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
+    private final StarterWorkspaceService starterWorkspaceService;
 
     @Transactional
     public UserResponse register(RegisterRequest request) {
@@ -44,6 +45,7 @@ public class AuthService {
                 .build();
 
         User savedUser = userRepository.save(user);
+        starterWorkspaceService.createFor(savedUser);
 
         return new UserResponse(
                 savedUser.getId(),

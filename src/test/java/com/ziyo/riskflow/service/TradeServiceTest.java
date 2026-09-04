@@ -1,6 +1,8 @@
 package com.ziyo.riskflow.service;
 
 import com.ziyo.riskflow.dto.TradePageResponse;
+import com.ziyo.riskflow.dto.TradeResponse;
+import com.ziyo.riskflow.dto.TradeCreateRequest;
 import com.ziyo.riskflow.entity.Trade;
 import com.ziyo.riskflow.entity.TradingAccount;
 import com.ziyo.riskflow.entity.User;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -34,6 +37,15 @@ class TradeServiceTest {
 
     @Mock
     private TradingAccountRepository tradingAccountRepository;
+
+    @Mock
+    private ProfitLossCalculator profitLossCalculator;
+
+    @Mock
+    private RiskService riskService;
+
+    @Mock
+    private UserAccessService userAccessService;
 
     @InjectMocks
     private TradeService tradeService;
@@ -89,5 +101,58 @@ class TradeServiceTest {
         assertThat(response.totalPages()).isEqualTo(3);
         assertThat(response.totalElements()).isEqualTo(25);
         assertThat(response.numberOfElements()).isEqualTo(1);
+    }
+
+    @Test
+    void createClosedTradeAppliesProfitLossToAccountBalance() {
+        Long accountId = 1L;
+        TradingAccount account = TradingAccount.builder()
+                .id(accountId)
+                .user(User.builder()
+                        .id(2L)
+                        .email("trader@example.com")
+                        .password("encoded")
+                        .role(Role.USER)
+                        .createdAt(LocalDateTime.of(2026, 7, 3, 9, 0))
+                        .build())
+                .name("Main")
+                .balance(new BigDecimal("1000.0000"))
+                .currency("USD")
+                .createdAt(LocalDateTime.of(2026, 7, 3, 9, 0))
+                .build();
+
+        TradeCreateRequest request = new TradeCreateRequest(
+                accountId,
+                "btcusdt",
+                TradeType.BUY,
+                new BigDecimal("100.000000"),
+                new BigDecimal("110.000000"),
+                new BigDecimal("2.000000"),
+                new BigDecimal("25.0000"),
+                TradeStatus.CLOSED,
+                LocalDateTime.of(2026, 7, 3, 10, 0),
+                LocalDateTime.of(2026, 7, 3, 11, 0)
+        );
+
+        when(tradingAccountRepository.findById(accountId))
+                .thenReturn(Optional.of(account));
+        when(profitLossCalculator.calculateForStatus(
+                request.tradeType(),
+                request.entryPrice(),
+                request.exitPrice(),
+                request.quantity(),
+                request.status()
+        )).thenReturn(new BigDecimal("20.0000"));
+        when(tradeRepository.save(any(Trade.class)))
+                .thenAnswer(invocation -> {
+                    Trade trade = invocation.getArgument(0);
+                    trade.setId(15L);
+                    return trade;
+                });
+
+        TradeResponse response = tradeService.createTrade(request);
+
+        assertThat(response.profitLoss()).isEqualByComparingTo("20.0000");
+        assertThat(account.getBalance()).isEqualByComparingTo("1020.0000");
     }
 }

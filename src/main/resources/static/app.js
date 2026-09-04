@@ -47,6 +47,16 @@ function formatDateTime(value) {
     return new Date(value).toLocaleString();
 }
 
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, character => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "\"": "&quot;",
+        "'": "&#39;"
+    }[character]));
+}
+
 function nowLocalDateTime() {
     const date = new Date();
     date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
@@ -176,7 +186,11 @@ async function loadAccounts() {
 
 function renderAccounts() {
     el.accountSelect.innerHTML = state.accounts.length
-        ? state.accounts.map(account => `<option value="${account.id}">${account.name} · ${account.currency}</option>`).join("")
+        ? state.accounts.map(account => `
+            <option value="${account.id}">
+                ${escapeHtml(account.name)} · ${escapeHtml(account.currency)}
+            </option>
+        `).join("")
         : `<option value="">No accounts</option>`;
     if (state.activeAccountId) {
         el.accountSelect.value = state.activeAccountId;
@@ -185,9 +199,9 @@ function renderAccounts() {
     el.accountCards.innerHTML = state.accounts.length
         ? state.accounts.map(account => `
             <button class="account-card ${String(account.id) === String(state.activeAccountId) ? "active" : ""}" data-account-id="${account.id}" type="button">
-                <span>${account.currency}</span>
-                <strong>${account.name}</strong>
-                <span>${formatMoney(account.balance, account.currency)}</span>
+                <span>${escapeHtml(account.currency)}</span>
+                <strong>${escapeHtml(account.name)}</strong>
+                <span>${escapeHtml(formatMoney(account.balance, account.currency))}</span>
             </button>
         `).join("")
         : `<div class="compact-item"><strong>No accounts yet</strong><small>Create the first trading account.</small></div>`;
@@ -267,13 +281,13 @@ function renderTrades(page) {
                 : "flat";
         return `
             <tr>
-                <td>${trade.symbol}</td>
-                <td>${trade.tradeType}</td>
-                <td><span class="badge ${trade.status === "OPEN" ? "neutral" : "good"}">${trade.status}</span></td>
-                <td>${trade.entryPrice}</td>
-                <td>${trade.exitPrice ?? ""}</td>
-                <td>${trade.quantity}</td>
-                <td class="${profitClass}">${trade.profitLoss ?? ""}</td>
+                <td>${escapeHtml(trade.symbol)}</td>
+                <td>${escapeHtml(trade.tradeType)}</td>
+                <td><span class="badge ${trade.status === "OPEN" ? "neutral" : "good"}">${escapeHtml(trade.status)}</span></td>
+                <td>${escapeHtml(trade.entryPrice)}</td>
+                <td>${escapeHtml(trade.exitPrice ?? "")}</td>
+                <td>${escapeHtml(trade.quantity)}</td>
+                <td class="${profitClass}">${escapeHtml(trade.profitLoss ?? "")}</td>
                 <td>${trade.status === "OPEN" ? `<button class="row-button" data-close-trade="${trade.id}" type="button">Close</button>` : ""}</td>
             </tr>
         `;
@@ -286,8 +300,8 @@ function renderTrades(page) {
 
     el.latestTrades.innerHTML = state.trades.slice(0, 4).map(trade => `
         <div class="compact-item">
-            <strong>${trade.symbol} · ${trade.tradeType}</strong>
-            <small>${trade.status} · ${formatDateTime(trade.openedAt)}</small>
+            <strong>${escapeHtml(trade.symbol)} · ${escapeHtml(trade.tradeType)}</strong>
+            <small>${escapeHtml(trade.status)} · ${escapeHtml(formatDateTime(trade.openedAt))}</small>
         </div>
     `).join("") || `<div class="compact-item"><strong>No trades loaded</strong><small>${page.totalElements || 0} total trades</small></div>`;
 }
@@ -310,7 +324,7 @@ async function runRiskCheck(riskAmount) {
     badge.className = `badge ${result.allowed ? "good" : "bad"}`;
     document.querySelector("#metricDailyLoss").textContent = formatMoney(result.currentDailyLoss);
     reasons.innerHTML = result.reasons?.length
-        ? result.reasons.map(reason => `<li>${reason}</li>`).join("")
+        ? result.reasons.map(reason => `<li>${escapeHtml(reason)}</li>`).join("")
         : `<li>No rule violations for this amount.</li>`;
 }
 
@@ -320,13 +334,13 @@ async function loadReports() {
         el.reportList.innerHTML = reports.length
             ? reports.map(report => `
                 <div class="compact-item">
-                    <strong>${report.period} · ${report.status}</strong>
-                    <small>${report.totalTrades ?? 0} trades · ${formatMoney(report.totalProfitLoss || 0)}</small>
+                    <strong>${escapeHtml(report.period)} · ${escapeHtml(report.status)}</strong>
+                    <small>${report.totalTrades ?? 0} trades · ${escapeHtml(formatMoney(report.totalProfitLoss || 0))}</small>
                 </div>
             `).join("")
             : `<div class="compact-item"><strong>No reports yet</strong><small>Generate a monthly report.</small></div>`;
     } catch (error) {
-        el.reportList.innerHTML = `<div class="compact-item"><strong>Reports unavailable</strong><small>${error.message}</small></div>`;
+        el.reportList.innerHTML = `<div class="compact-item"><strong>Reports unavailable</strong><small>${escapeHtml(error.message)}</small></div>`;
     }
 }
 
@@ -338,17 +352,17 @@ async function loadMarketRates(refresh = false) {
             const rate = await api(`/api/market/rates/${pair}?refresh=${refresh}`);
             cards.push(`
                 <div class="market-card">
-                    <span>${rate.baseCurrency} to ${rate.quoteCurrency}</span>
+                    <span>${escapeHtml(rate.baseCurrency)} to ${escapeHtml(rate.quoteCurrency)}</span>
                     <strong>${Number(rate.rate).toLocaleString(undefined, { maximumFractionDigits: 6 })}</strong>
-                    <span>${formatDateTime(rate.fetchedAt)}</span>
+                    <span>${escapeHtml(formatDateTime(rate.fetchedAt))}</span>
                 </div>
             `);
         } catch (error) {
             cards.push(`
                 <div class="market-card">
-                    <span>${pair}</span>
+                    <span>${escapeHtml(pair)}</span>
                     <strong>Unavailable</strong>
-                    <span>${error.message}</span>
+                    <span>${escapeHtml(error.message)}</span>
                 </div>
             `);
         }
@@ -579,10 +593,14 @@ el.importForm.addEventListener("submit", async event => {
             method: "POST",
             body
         });
+        const errorItems = (result.errors || []).slice(0, 3).map(error => `
+            <li>Row ${escapeHtml(error.rowNumber)}: ${escapeHtml(error.message)}</li>
+        `).join("");
         document.querySelector("#importResult").innerHTML = `
             <div class="compact-item">
-                <strong>${result.importedCount || 0} imported</strong>
-                <small>${result.errors?.length || 0} errors</small>
+                <strong>${result.importedRows || 0} imported</strong>
+                <small>${result.failedRows || 0} errors from ${result.totalRows || 0} rows</small>
+                ${errorItems ? `<ul class="mini-errors">${errorItems}</ul>` : ""}
             </div>
         `;
         await loadTrades();

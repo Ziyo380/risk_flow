@@ -4,7 +4,6 @@ import com.ziyo.riskflow.dto.*;
 import com.ziyo.riskflow.entity.Trade;
 import com.ziyo.riskflow.entity.TradingAccount;
 import com.ziyo.riskflow.enums.TradeStatus;
-import com.ziyo.riskflow.enums.TradeType;
 import com.ziyo.riskflow.repository.TradeRepository;
 import com.ziyo.riskflow.repository.TradingAccountRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -34,21 +33,33 @@ public class TradeService {
 
     private final TradeRepository tradeRepository;
     private final TradingAccountRepository tradingAccountRepository;
+    private final ProfitLossCalculator profitLossCalculator;
+    private final RiskService riskService;
+    private final UserAccessService userAccessService;
 
     @Transactional
     public TradeResponse createTrade(TradeCreateRequest request) {
         TradingAccount account = tradingAccountRepository.findById(request.accountId())
                 .orElseThrow(() -> new IllegalArgumentException("Trading account not found"));
 
+        userAccessService.requireAccountOwner(account);
         validateTradeRequest(request);
 
-        BigDecimal profitLoss = calculateProfitLoss(
+        if (request.status() == TradeStatus.OPEN) {
+            enforceRiskLimit(request.accountId(), request.riskAmount());
+        }
+
+        BigDecimal profitLoss = profitLossCalculator.calculateForStatus(
                 request.tradeType(),
                 request.entryPrice(),
                 request.exitPrice(),
                 request.quantity(),
                 request.status()
         );
+
+        if (profitLoss != null) {
+            applyProfitLoss(account, profitLoss);
+        }
 
         Trade trade = Trade.builder()
                 .account(account)
@@ -92,6 +103,7 @@ public class TradeService {
 
         TradingAccount account=tradingAccountRepository.findById(accountId)
                 .orElseThrow(()-> new IllegalArgumentException("Trading account not found"));
+        userAccessService.requireAccountOwner(account);
 
         Sort.Direction sortDirection=parseSortDirection(direction);
 
@@ -147,6 +159,7 @@ public class TradeService {
     public AccountStatisticsResponse getAccountStatistics(Long accountId){
         TradingAccount account = tradingAccountRepository.findById(accountId)
                 .orElseThrow(()->new IllegalArgumentException("Trading account not found"));
+        userAccessService.requireAccountOwner(account);
 
         List<Trade> trades=tradeRepository.findAllByAccount(account);
         List<Trade> closedTrades=trades.stream()
@@ -175,18 +188,18 @@ public class TradeService {
 
         BigDecimal totalProfitloss=closedTrades.stream()
                 .map(Trade::getProfitLoss)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal bestTrade=closedTrades.stream()
                 .map(Trade::getProfitLoss)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .max(BigDecimal::compareTo)
                 .orElse(BigDecimal.ZERO);
 
         BigDecimal worstTrade=closedTrades.stream()
                 .map(Trade::getProfitLoss)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .min(BigDecimal::compareTo)
                 .orElse(BigDecimal.ZERO);
 
@@ -221,8 +234,10 @@ public class TradeService {
 
     @Transactional
     public TradeResponse closeTrade(Long tradeId, CloseTradeRequest request){
-        Trade trade=tradeRepository.findById(tradeId)
+        Trade trade=tradeRepository.findByIdForUpdate(tradeId)
                 .orElseThrow(()-> new IllegalArgumentException("Trade not found"));
+        userAccessService.requireAccountOwner(trade.getAccount());
+
         if (trade.getStatus() !=TradeStatus.OPEN){
             throw new IllegalArgumentException("Only open trades can be closed");
         }
@@ -232,29 +247,24 @@ public class TradeService {
                     "Closed date cannot be before opened date"
             );
         }
-        BigDecimal profitLoss=calculateProfitLoss(
+        BigDecimal profitLoss=profitLossCalculator.calculate(
                 trade.getTradeType(),
                 trade.getEntryPrice(),
                 request.exitPrice(),
-                trade.getQuantity(),
-                TradeStatus.CLOSED
+                trade.getQuantity()
         );
-        TradingAccount account=trade.getAccount();
 
-        BigDecimal updatedBalance=account.getBalance().add(profitLoss);
-
-        if (updatedBalance.signum() <0){
-            throw new IllegalArgumentException(
-                    "Trade cannot be closed because account balance would become negative"
-            );
-        }
+        TradingAccount account=tradingAccountRepository.findByIdForUpdate(
+                        trade.getAccount().getId()
+                )
+                .orElseThrow(() -> new IllegalArgumentException("Trading account not found"));
+        applyProfitLoss(account, profitLoss);
 
         trade.setExitPrice(request.exitPrice());
         trade.setClosedAt(request.closedAt());
         trade.setProfitLoss(profitLoss);
         trade.setStatus(TradeStatus.CLOSED);
 
-        account.setBalance(updatedBalance);
         return toResponse(trade);
     }
 
@@ -284,28 +294,29 @@ public class TradeService {
         }
     }
 
-    private BigDecimal calculateProfitLoss(
-            TradeType tradeType,
-            BigDecimal entryPrice,
-            BigDecimal exitPrice,
-            BigDecimal quantity,
-            TradeStatus status
-    ) {
-        if (status == TradeStatus.OPEN) {
-            return null;
+    private void enforceRiskLimit(Long accountId, BigDecimal riskAmount) {
+        RiskCheckResponse riskCheck = riskService.checkRisk(
+                new RiskCheckRequest(accountId, riskAmount)
+        );
+
+        if (!riskCheck.allowed()) {
+            throw new IllegalArgumentException(
+                    "Trade risk check failed: "
+                            + String.join("; ", riskCheck.reasons())
+            );
+        }
+    }
+
+    private void applyProfitLoss(TradingAccount account, BigDecimal profitLoss) {
+        BigDecimal updatedBalance = account.getBalance().add(profitLoss);
+
+        if (updatedBalance.signum() < 0) {
+            throw new IllegalArgumentException(
+                    "Trade cannot be closed because account balance would become negative"
+            );
         }
 
-        BigDecimal priceDifference;
-
-        if (tradeType == TradeType.BUY) {
-            priceDifference = exitPrice.subtract(entryPrice);
-        } else {
-            priceDifference = entryPrice.subtract(exitPrice);
-        }
-
-        return priceDifference
-                .multiply(quantity)
-                .setScale(4, RoundingMode.HALF_UP);
+        account.setBalance(updatedBalance);
     }
 
     private TradeResponse toResponse(Trade trade) {

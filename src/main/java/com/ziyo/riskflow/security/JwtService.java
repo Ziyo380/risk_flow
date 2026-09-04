@@ -7,6 +7,7 @@ import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import javax.crypto.SecretKey;
 import java.time.Instant;
@@ -62,6 +63,12 @@ public class JwtService {
     }
 
     private SecretKey getSigningKey(){
+        if (!StringUtils.hasText(secret)) {
+            throw new IllegalStateException(
+                    "JWT_SECRET environment variable must be set"
+            );
+        }
+
         byte[] keyBytes= Decoders.BASE64.decode(secret);
 
         return Keys.hmacShaKeyFor(keyBytes);

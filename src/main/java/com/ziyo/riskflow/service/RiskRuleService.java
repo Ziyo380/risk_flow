@@ -5,7 +5,6 @@ import com.ziyo.riskflow.dto.RiskRuleResponse;
 import com.ziyo.riskflow.entity.RiskRule;
 import com.ziyo.riskflow.entity.User;
 import com.ziyo.riskflow.repository.RiskRuleRepository;
-import com.ziyo.riskflow.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,12 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class RiskRuleService {
 
     private final RiskRuleRepository riskRuleRepository;
-    private final UserRepository userRepository;
+    private final UserAccessService userAccessService;
 
     @Transactional
     public RiskRuleResponse createOrUpdateRule(RiskRuleRequest request) {
-        User user = userRepository.findById(request.userId())
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        User user = userAccessService.requireCurrentUser(request.userId());
 
         RiskRule riskRule = riskRuleRepository.findByUser(user)
                 .orElseGet(() -> RiskRule.builder()
@@ -38,8 +36,7 @@ public class RiskRuleService {
 
     @Transactional(readOnly = true)
     public RiskRuleResponse getRuleByUserId(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        User user = userAccessService.requireCurrentUser(userId);
 
         RiskRule riskRule = riskRuleRepository.findByUser(user)
                 .orElseThrow(() -> new IllegalArgumentException("Risk rule not found"));

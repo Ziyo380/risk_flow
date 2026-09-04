@@ -5,7 +5,6 @@ import com.ziyo.riskflow.dto.AccountResponse;
 import com.ziyo.riskflow.entity.TradingAccount;
 import com.ziyo.riskflow.entity.User;
 import com.ziyo.riskflow.repository.TradingAccountRepository;
-import com.ziyo.riskflow.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,12 +17,11 @@ import java.util.List;
 public class TradingAccountService {
 
     private final TradingAccountRepository tradingAccountRepository;
-    private final UserRepository userRepository;
+    private final UserAccessService userAccessService;
 
     @Transactional
     public AccountResponse createAccount(AccountCreateRequest request) {
-        User user = userRepository.findById(request.userId())
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        User user = userAccessService.requireCurrentUser(request.userId());
 
         TradingAccount account = TradingAccount.builder()
                 .user(user)
@@ -40,8 +38,7 @@ public class TradingAccountService {
 
     @Transactional(readOnly = true)
     public List<AccountResponse> getAccountsByUserId(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        User user = userAccessService.requireCurrentUser(userId);
 
         return tradingAccountRepository.findAllByUser(user)
                 .stream()

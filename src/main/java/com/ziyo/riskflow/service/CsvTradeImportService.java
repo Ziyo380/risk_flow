@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -33,6 +32,8 @@ public class CsvTradeImportService {
 
     private final TradingAccountRepository tradingAccountRepository;
     private final TradeRepository tradeRepository;
+    private final ProfitLossCalculator profitLossCalculator;
+    private final UserAccessService userAccessService;
 
     @Transactional
     public CsvImportResponse importTrades(
@@ -43,6 +44,8 @@ public class CsvTradeImportService {
 
         TradingAccount account = tradingAccountRepository.findById(accountId)
                 .orElseThrow(() -> new IllegalArgumentException("Trading account not found"));
+
+        userAccessService.requireAccountOwner(account);
 
         List<CsvImportError> errors = new ArrayList<>();
         List<Trade> validTrades = new ArrayList<>();
@@ -60,7 +63,7 @@ public class CsvTradeImportService {
                         .setSkipHeaderRecord(true)
                         .setIgnoreHeaderCase(true)
                         .setTrim(true)
-                        .build()
+                        .get()
                         .parse(reader)
         ) {
             validateHeaders(csvParser);
@@ -184,7 +187,7 @@ public class CsvTradeImportService {
                 );
             }
 
-            profitLoss = calculateProfitLoss(
+            profitLoss = profitLossCalculator.calculate(
                     tradeType,
                     entryPrice,
                     exitPrice,
@@ -310,22 +313,4 @@ public class CsvTradeImportService {
         }
     }
 
-    private BigDecimal calculateProfitLoss(
-            TradeType tradeType,
-            BigDecimal entryPrice,
-            BigDecimal exitPrice,
-            BigDecimal quantity
-    ) {
-        BigDecimal difference;
-
-        if (tradeType == TradeType.BUY) {
-            difference = exitPrice.subtract(entryPrice);
-        } else {
-            difference = entryPrice.subtract(exitPrice);
-        }
-
-        return difference
-                .multiply(quantity)
-                .setScale(4, RoundingMode.HALF_UP);
-    }
 }

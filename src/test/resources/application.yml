@@ -1,0 +1,27 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:riskflow_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+
+  flyway:
+    enabled: false
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+
+jwt:
+  secret:
+  expiration-ms: 86400000
+
+market:
+  exchange-rate:
+    base-url: https://rates.example
+    cache-ttl-minutes: 60
+    refresh-delay-ms: 3600000
+    pairs:
+      - USD-UZS
+      - EUR-USD
